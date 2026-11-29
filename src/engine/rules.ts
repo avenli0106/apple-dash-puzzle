@@ -108,12 +108,13 @@ export function parseLevel(level: LevelDef): GameState {
   };
 }
 
-export function hasFloatingBricks(grid: TileValue[][]): boolean {
+export function hasFloatingBricks(grid: TileValue[][], player?: Pos): boolean {
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
   for (let r = 0; r < rows - 1; r++) {
     for (let c = 0; c < cols; c++) {
       if (grid[r][c] === Tile.BRICK && grid[r + 1][c] === Tile.EMPTY) {
+        if (player && player.r === r + 1 && player.c === c) continue;
         return true;
       }
     }

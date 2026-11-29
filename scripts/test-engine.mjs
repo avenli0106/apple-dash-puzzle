@@ -65,7 +65,7 @@ for (const lvl of LEVELS) {
   assert.equal(st.totalApples, 3, `Level ${lvl.id} should have 3 apples`);
   assert.equal(st.totalCoins, lvl.maxCoins, `Level ${lvl.id} maxCoins mismatch`);
   assert.equal(
-    hasFloatingBricks(st.grid),
+    hasFloatingBricks(st.grid, st.player),
     false,
     `Level ${lvl.id} should have no floating bricks`
   );
@@ -111,7 +111,7 @@ for (const { id, moves } of playthroughs) {
     '#######',
   ]);
   let st = parseLevel(dropTest);
-  assert.equal(hasFloatingBricks(st.grid), false);
+  assert.equal(hasFloatingBricks(st.grid, st.player), false);
   st = applyMove(st, 0, 1).state;
   st = applyMove(st, 0, 1).state;
   assert.equal(st.grid[0][1], Tile.EMPTY);

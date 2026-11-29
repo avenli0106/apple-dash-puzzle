@@ -364,6 +364,11 @@ export function GameView({
                 <div className={`win-medal-banner ${winMedal.cls}`}>
                   {winMedal.icon} {winMedal.title}
                 </div>
+                {!level.isCustom && level.id === 25 && (
+                  <p className="modal-desc" style={{ fontWeight: 800 }}>
+                    🏆 恭喜全通关！你已征服全部 25 关吃苹果大冒险！
+                  </p>
+                )}
                 <p className="modal-desc">
                   {winInfo.isNewRecord ? (
                     <strong className="new-record-text">

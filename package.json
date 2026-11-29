@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node scripts/test-engine.mjs"
+    "test": "node scripts/test-engine.mjs",
+    "verify": "node scripts/verify-levels.mjs && node scripts/test-engine.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

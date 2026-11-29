@@ -44,10 +44,10 @@ export function GameBoard({ game, prevPlayer, theme, moveSeq }: GameBoardProps) 
     popups: [] as FloatingText[],
   });
 
-  // Compute responsive tile size so 10x10 looks generous and larger grids stay crisp
-  const maxBoardPx = 520;
+  // Compute responsive tile size so 10x10 looks generous and 24x24 stays crisp
+  const maxBoardPx = 560;
   const tileSize = Math.max(
-    24,
+    22,
     Math.min(48, Math.floor(maxBoardPx / Math.max(game.rows, game.cols)))
   );
   const logicalW = game.cols * tileSize;

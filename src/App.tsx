@@ -154,7 +154,7 @@ export function App() {
       <header className="top-bar">
         <div className="brand">
           <span>🍎 吃苹果大冒险</span>
-          <span className="badge-stage">阶段 3 · 编辑器与求解器</span>
+          <span className="badge-stage">完整 25 关正式版</span>
         </div>
 
         <div className="top-actions">

@@ -317,40 +317,28 @@ function runPass1AStar(
   return { solvable: false, nodesExplored, timedOut: false };
 }
 
-/**
- * Pass 2: Progress-guided deep best-first search for long multi-layer brick/zig-zag puzzles.
- * Rewards collecting apples, dropping bricks deeper, and picking up coins while staying fast.
- */
-function runPass2Deep(initial: GameState, maxNodes: number): SolveResult {
-  const initBrickSum = brickRowSum(initial);
-
-  const scoreState = (st: GameState): number => {
-    const remApples = st.totalApples - st.applesCollected;
-    const dropped = brickRowSum(st) - initBrickSum;
-    let dist = 0;
-    if (remApples === 0) {
-      dist = Math.abs(st.player.r - st.flag.r) + Math.abs(st.player.c - st.flag.c);
-    } else {
-      let best = 9999;
-      for (let r = 0; r < st.rows; r++) {
-        for (let c = 0; c < st.cols; c++) {
-          if (st.grid[r][c] === Tile.APPLE) {
-            const d = Math.abs(st.player.r - r) + Math.abs(st.player.c - c);
-            if (d < best) best = d;
-          }
-        }
+function distToNextTarget(st: GameState): number {
+  const remApples = st.totalApples - st.applesCollected;
+  if (remApples === 0) {
+    return Math.abs(st.player.r - st.flag.r) + Math.abs(st.player.c - st.flag.c);
+  }
+  let best = 9999;
+  for (let r = 0; r < st.rows; r++) {
+    for (let c = 0; c < st.cols; c++) {
+      if (st.grid[r][c] === Tile.APPLE) {
+        const d = Math.abs(st.player.r - r) + Math.abs(st.player.c - c);
+        if (d < best) best = d;
       }
-      dist = best;
     }
-    return (
-      st.steps * 0.6 +
-      dist * 1.5 +
-      remApples * 40 -
-      dropped * 1.4 -
-      st.coinsCollected * 0.5
-    );
-  };
+  }
+  return best;
+}
 
+function runBestFirstPass(
+  initial: GameState,
+  maxNodes: number,
+  scoreState: (st: GameState) => number
+): SolveResult {
   const heap = new MinHeap();
   const seen = new Set<string>([buildStateKey(initial, false)]);
   heap.push({ f: scoreState(initial), g: 0, state: initial, path: '' });
@@ -399,13 +387,44 @@ function runPass2Deep(initial: GameState, maxNodes: number): SolveResult {
   return { solvable: false, nodesExplored, timedOut: false };
 }
 
+/**
+ * Pass 2: Fast goal-seeking greedy search for large open/tower puzzles.
+ * Heads directly toward remaining apples and then the flag without coin/brick distractions.
+ */
+function runPass2GoalGreedy(initial: GameState, maxNodes: number): SolveResult {
+  return runBestFirstPass(initial, maxNodes, (st) => {
+    const remApples = st.totalApples - st.applesCollected;
+    return st.steps * 0.25 + distToNextTarget(st) * 2.5 + remApples * 80;
+  });
+}
+
+/**
+ * Pass 3: Progress-guided deep best-first search for long multi-layer brick/zig-zag puzzles.
+ * Rewards collecting apples, dropping bricks deeper, and picking up coins while staying fast.
+ */
+function runPass2Deep(initial: GameState, maxNodes: number): SolveResult {
+  const initBrickSum = brickRowSum(initial);
+  return runBestFirstPass(initial, maxNodes, (st) => {
+    const remApples = st.totalApples - st.applesCollected;
+    const dropped = brickRowSum(st) - initBrickSum;
+    return (
+      st.steps * 0.6 +
+      distToNextTarget(st) * 1.5 +
+      remApples * 40 -
+      dropped * 1.4 -
+      st.coinsCollected * 0.5
+    );
+  });
+}
+
 export function solveLevel(
   level: LevelDef,
   options?: { maxNodes?: number; weight?: number }
 ): SolveResult {
   const totalBudget = options?.maxNodes ?? 45000;
+  const cells = level.rows * level.cols;
   const weight =
-    options?.weight ?? (level.rows * level.cols > 196 ? 1.5 : 1.15);
+    options?.weight ?? (cells > 300 ? 2.8 : cells > 196 ? 2.2 : 1.15);
 
   let initial: GameState;
   try {
@@ -429,18 +448,34 @@ export function solveLevel(
     };
   }
 
-  const pass1Budget = Math.min(totalBudget, 18000);
+  const pass1Budget = Math.min(totalBudget, 15000);
   const p1 = runPass1AStar(initial, pass1Budget, weight);
   if (p1.solvable || !p1.timedOut) {
     return p1;
   }
 
-  // Pass 1 timed out on a complex/deep puzzle -> run Pass 2 deep progress-guided search
-  const pass2Budget = Math.max(20000, totalBudget - pass1Budget);
-  const p2 = runPass2Deep(initial, pass2Budget);
+  // Pass 1 timed out -> try fast goal-seeking greedy search first
+  const pass2Budget = Math.min(
+    Math.max(10000, Math.floor((totalBudget - pass1Budget) * 0.4)),
+    25000
+  );
+  const p2 = runPass2GoalGreedy(initial, pass2Budget);
+  if (p2.solvable) {
+    return {
+      ...p2,
+      nodesExplored: p1.nodesExplored + p2.nodesExplored,
+    };
+  }
+
+  // Pass 3 deep progress-guided search for serpentine/multi-layer brick puzzles
+  const pass3Budget = Math.max(
+    20000,
+    totalBudget - pass1Budget - p2.nodesExplored
+  );
+  const p3 = runPass2Deep(initial, pass3Budget);
   return {
-    ...p2,
-    nodesExplored: p1.nodesExplored + p2.nodesExplored,
+    ...p3,
+    nodesExplored: p1.nodesExplored + p2.nodesExplored + p3.nodesExplored,
   };
 }
 
