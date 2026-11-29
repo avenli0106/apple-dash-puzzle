@@ -51,7 +51,7 @@ export function validateLevelGrid(
       else if (ch === '#') {
         if (r + 1 < map.length) {
           const below = map[r + 1][c];
-          if (below === '.' || below === 'P') {
+          if (below === '.') {
             floatingBricks.push({ r, c });
           }
         }
