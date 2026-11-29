@@ -23,6 +23,7 @@ interface GameViewProps {
   record?: LevelRecord;
   theme: ThemeMode;
   hasNextLevel: boolean;
+  backLabel?: string;
   onBackToSelect: () => void;
   onNextLevel: () => void;
   onLevelClear: (
@@ -112,6 +113,7 @@ export function GameView({
   record,
   theme,
   hasNextLevel,
+  backLabel = '← 选关',
   onBackToSelect,
   onNextLevel,
   onLevelClear,
@@ -278,7 +280,7 @@ export function GameView({
           <div>
             <div className="level-title-row">
               <button className="btn btn-sm" onClick={onBackToSelect}>
-                ← 选关
+                {backLabel}
               </button>
               <span className="level-title">{level.name}</span>
               {record?.cleared && (
@@ -349,7 +351,7 @@ export function GameView({
                     ↺ 重新开始 (R)
                   </button>
                   <button className="btn" onClick={onBackToSelect}>
-                    🗺️ 返回选关
+                    {backLabel === '← 选关' ? '🗺️ 返回选关' : backLabel}
                   </button>
                 </div>
               </div>
@@ -421,7 +423,7 @@ export function GameView({
                     🔄 重新挑战
                   </button>
                   <button className="btn" onClick={onBackToSelect}>
-                    🗺️ 返回选关
+                    {backLabel === '← 选关' ? '🗺️ 返回选关' : backLabel}
                   </button>
                 </div>
               </div>

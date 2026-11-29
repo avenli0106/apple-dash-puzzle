@@ -72,6 +72,8 @@ export interface LevelDef {
   maxCoins: number;
   silverScore: number;
   goldScore: number;
+  isCustom?: boolean;
+  customId?: string;
 }
 
 export interface ClearResult {
@@ -96,6 +98,8 @@ export interface LevelRecord {
 export interface SaveData {
   unlockedUpTo: number;
   records: Record<number, LevelRecord>;
+  customLevels: LevelDef[];
+  customRecords: Record<string, LevelRecord>;
   theme: ThemeMode;
   muted: boolean;
 }

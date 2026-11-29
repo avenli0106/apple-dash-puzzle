@@ -8,6 +8,11 @@ import {
   parseLevel,
   Tile,
 } from '../src/engine/rules.ts';
+import {
+  settleFloatingBricks,
+  solveLevel,
+  validateLevelGrid,
+} from '../src/engine/solver.ts';
 import { LEVELS } from '../src/levels/levels.ts';
 
 function playMoves(level, dirs) {
@@ -262,4 +267,45 @@ for (const { id, moves } of playthroughs) {
   console.log('✓ Level 4 does not settle early and HUD estimated score matches final score');
 }
 
-console.log('ALL STAGE 2 TESTS PASSED!');
+// 10. A* Solver tests across ALL Chapter 1 levels + unsolvable + editor validation/settle
+{
+  for (const lvl of LEVELS) {
+    const solved = solveLevel(lvl, { maxNodes: 40000 });
+    assert.equal(solved.solvable, true, `Solver must solve Level ${lvl.name}`);
+    assert.ok(solved.path && solved.path.length > 0);
+    const replayed = playMoves(lvl, solved.path);
+    assert.equal(replayed.status, 'won');
+    console.log(
+      `✓ Solver verified ${lvl.name}: ${solved.steps} steps (${solved.nodesExplored} nodes)`
+    );
+  }
+
+  const unsolvable = makeTestLevel([
+    '..##.',
+    '..##.',
+    'P.#AF',
+    '..#AA',
+    '#####',
+  ]);
+  const badRes = solveLevel(unsolvable, { maxNodes: 5000 });
+  assert.equal(badRes.solvable, false, 'Unsolvable map must return solvable: false');
+
+  const floatingMap = [
+    '.#...',
+    '.....',
+    'PAAAF',
+    '#####',
+  ];
+  const valBefore = validateLevelGrid(4, 5, floatingMap);
+  assert.equal(valBefore.valid, false);
+  assert.equal(valBefore.floatingBricks.length, 1);
+
+  const settled = settleFloatingBricks(floatingMap);
+  const valAfter = validateLevelGrid(4, 5, settled);
+  assert.equal(valAfter.floatingBricks.length, 0);
+  assert.equal(valAfter.valid, true);
+  assert.equal(settled[1][1], '#', 'Floating brick dropped onto (1,1) above A');
+  console.log('✓ Editor validator, settleFloatingBricks, and unsolvable check passed');
+}
+
+console.log('ALL STAGE 3 TESTS PASSED!');

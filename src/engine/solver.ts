@@ -1,0 +1,342 @@
+import { applyMove, parseLevel } from './rules.ts';
+import { Tile } from './types.ts';
+import type { GameState, LevelDef, Pos } from './types.ts';
+
+export interface ValidationResult {
+  valid: boolean;
+  errors: string[];
+  playerCount: number;
+  flagCount: number;
+  appleCount: number;
+  coinCount: number;
+  floatingBricks: Pos[];
+}
+
+export interface SolveResult {
+  solvable: boolean;
+  steps?: number;
+  path?: string;
+  coinsCollected?: number;
+  nodesExplored: number;
+  timedOut: boolean;
+}
+
+export function validateLevelGrid(
+  rows: number,
+  cols: number,
+  map: string[]
+): ValidationResult {
+  const errors: string[] = [];
+  let playerCount = 0;
+  let flagCount = 0;
+  let appleCount = 0;
+  let coinCount = 0;
+  const floatingBricks: Pos[] = [];
+
+  if (map.length !== rows) {
+    errors.push(`地图行数应为 ${rows}，当前为 ${map.length}`);
+  }
+
+  for (let r = 0; r < map.length; r++) {
+    const line = map[r];
+    if (line.length !== cols) {
+      errors.push(`第 ${r + 1} 行列数应为 ${cols}，当前为 ${line.length}`);
+    }
+    for (let c = 0; c < line.length; c++) {
+      const ch = line[c];
+      if (ch === 'P') playerCount++;
+      else if (ch === 'F') flagCount++;
+      else if (ch === 'A') appleCount++;
+      else if (ch === 'C') coinCount++;
+      else if (ch === '#') {
+        if (r + 1 < map.length) {
+          const below = map[r + 1][c];
+          if (below === '.' || below === 'P') {
+            floatingBricks.push({ r, c });
+          }
+        }
+      }
+    }
+  }
+
+  if (playerCount !== 1) {
+    errors.push(`小人数量必须为 1（当前 ${playerCount}）`);
+  }
+  if (flagCount !== 1) {
+    errors.push(`旗帜数量必须为 1（当前 ${flagCount}）`);
+  }
+  if (appleCount !== 3) {
+    errors.push(`苹果数量必须为 3（当前 ${appleCount}）`);
+  }
+  if (floatingBricks.length > 0) {
+    errors.push(`存在 ${floatingBricks.length} 块悬空砖块（请放置支撑或点击一键落稳）`);
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    playerCount,
+    flagCount,
+    appleCount,
+    coinCount,
+    floatingBricks,
+  };
+}
+
+/**
+ * Drops any floating '#' bricks straight down onto the nearest solid support
+ * ('#', 'C', 'A', 'F', 'P', or bottom row) without overwriting items or player.
+ */
+export function settleFloatingBricks(map: string[]): string[] {
+  const rows = map.length;
+  const cols = map[0]?.length ?? 0;
+  const grid = map.map((row) => row.split(''));
+
+  for (let c = 0; c < cols; c++) {
+    for (let r = rows - 2; r >= 0; r--) {
+      if (grid[r][c] !== '#') continue;
+      let dest = r;
+      while (dest + 1 < rows && grid[dest + 1][c] === '.') {
+        dest++;
+      }
+      if (dest !== r) {
+        grid[r][c] = '.';
+        grid[dest][c] = '#';
+      }
+    }
+  }
+
+  return grid.map((row) => row.join(''));
+}
+
+interface HeapItem {
+  f: number;
+  g: number;
+  state: GameState;
+  path: string;
+}
+
+class MinHeap {
+  private data: HeapItem[] = [];
+
+  get size() {
+    return this.data.length;
+  }
+
+  push(item: HeapItem) {
+    this.data.push(item);
+    let i = this.data.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (this.data[p].f <= this.data[i].f) break;
+      [this.data[p], this.data[i]] = [this.data[i], this.data[p]];
+      i = p;
+    }
+  }
+
+  pop(): HeapItem | undefined {
+    const n = this.data.length;
+    if (n === 0) return undefined;
+    const top = this.data[0];
+    const last = this.data.pop()!;
+    if (n > 1) {
+      this.data[0] = last;
+      let i = 0;
+      while (true) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let smallest = i;
+        if (l < this.data.length && this.data[l].f < this.data[smallest].f) {
+          smallest = l;
+        }
+        if (r < this.data.length && this.data[r].f < this.data[smallest].f) {
+          smallest = r;
+        }
+        if (smallest === i) break;
+        [this.data[i], this.data[smallest]] = [this.data[smallest], this.data[i]];
+        i = smallest;
+      }
+    }
+    return top;
+  }
+}
+
+function buildStateKey(state: GameState): string {
+  const { rows, cols, grid, player } = state;
+  const apples: number[] = [];
+  const bricks: number[] = [];
+  const relevantCoins: number[] = [];
+
+  // Track coins that have a brick above them in the same column OR share a row with any brick
+  const rowHasBrick = new Array<boolean>(rows).fill(false);
+  const colBrickAbove = new Array<boolean>(cols).fill(false);
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (grid[r][c] === Tile.BRICK) {
+        rowHasBrick[r] = true;
+      }
+    }
+  }
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const v = grid[r][c];
+      const idx = r * cols + c;
+      if (v === Tile.BRICK) {
+        bricks.push(idx);
+        colBrickAbove[c] = true;
+      } else if (v === Tile.APPLE) {
+        apples.push(idx);
+      } else if (v === Tile.COIN && (colBrickAbove[c] || rowHasBrick[r])) {
+        relevantCoins.push(idx);
+      }
+    }
+  }
+
+  return `${player.r},${player.c}|A:${apples.join(',')}|B:${bricks.join(',')}|C:${relevantCoins.join(',')}`;
+}
+
+function heuristic(state: GameState): number {
+  const { rows, cols, grid, player, flag } = state;
+  const apples: Pos[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (grid[r][c] === Tile.APPLE) {
+        apples.push({ r, c });
+      }
+    }
+  }
+
+  if (apples.length === 0) {
+    return Math.abs(player.r - flag.r) + Math.abs(player.c - flag.c);
+  }
+
+  let minPlayerToApple = Infinity;
+  let maxAppleToFlag = 0;
+  for (const a of apples) {
+    const dp = Math.abs(player.r - a.r) + Math.abs(player.c - a.c);
+    if (dp < minPlayerToApple) minPlayerToApple = dp;
+    const df = Math.abs(a.r - flag.r) + Math.abs(a.c - flag.c);
+    if (df > maxAppleToFlag) maxAppleToFlag = df;
+  }
+
+  return minPlayerToApple + maxAppleToFlag;
+}
+
+const DIRS: Array<{ ch: string; dr: number; dc: number }> = [
+  { ch: 'U', dr: -1, dc: 0 },
+  { ch: 'D', dr: 1, dc: 0 },
+  { ch: 'L', dr: 0, dc: -1 },
+  { ch: 'R', dr: 0, dc: 1 },
+];
+
+export function solveLevel(
+  level: LevelDef,
+  options?: { maxNodes?: number; weight?: number }
+): SolveResult {
+  const maxNodes = options?.maxNodes ?? 45000;
+  const weight =
+    options?.weight ?? (level.rows * level.cols > 196 ? 1.5 : 1.15);
+
+  let initial: GameState;
+  try {
+    initial = parseLevel(level);
+  } catch {
+    return { solvable: false, nodesExplored: 0, timedOut: false };
+  }
+
+  if (initial.totalApples === 0 && initial.player.r === initial.flag.r && initial.player.c === initial.flag.c) {
+    return {
+      solvable: true,
+      steps: 0,
+      path: '',
+      coinsCollected: 0,
+      nodesExplored: 1,
+      timedOut: false,
+    };
+  }
+
+  const heap = new MinHeap();
+  const bestG = new Map<string, number>();
+
+  const initKey = buildStateKey(initial);
+  bestG.set(initKey, 0);
+  heap.push({
+    f: weight * heuristic(initial),
+    g: 0,
+    state: initial,
+    path: '',
+  });
+
+  let nodesExplored = 0;
+
+  while (heap.size > 0) {
+    const cur = heap.pop()!;
+    nodesExplored++;
+
+    if (nodesExplored > maxNodes) {
+      return { solvable: false, nodesExplored, timedOut: true };
+    }
+
+    const curKey = buildStateKey(cur.state);
+    const recordedG = bestG.get(curKey);
+    if (recordedG !== undefined && cur.g > recordedG) {
+      continue;
+    }
+
+    for (const dir of DIRS) {
+      const res = applyMove(cur.state, dir.dr, dir.dc);
+      if (!res.moved) continue;
+      const next = res.state;
+      const nextPath = cur.path + dir.ch;
+
+      if (next.status === 'won') {
+        return {
+          solvable: true,
+          steps: next.steps,
+          path: nextPath,
+          coinsCollected: next.coinsCollected,
+          nodesExplored,
+          timedOut: false,
+        };
+      }
+
+      if (next.status === 'failed') {
+        continue;
+      }
+
+      const nextKey = buildStateKey(next);
+      const prevBest = bestG.get(nextKey);
+      if (prevBest === undefined || next.steps < prevBest) {
+        bestG.set(nextKey, next.steps);
+        heap.push({
+          f: next.steps + weight * heuristic(next),
+          g: next.steps,
+          state: next,
+          path: nextPath,
+        });
+      }
+    }
+  }
+
+  return { solvable: false, nodesExplored, timedOut: false };
+}
+
+export function calibrateLevelScores(
+  maxCoins: number,
+  parSteps: number
+): { parSteps: number; maxCoins: number; silverScore: number; goldScore: number } {
+  const safePar = Math.max(1, parSteps);
+  const maxPossible = maxCoins * 100 + 450 + 500;
+  const silverCoins = Math.floor(maxCoins * 0.55);
+  const goldCoins = Math.max(silverCoins, Math.floor(maxCoins * 0.85));
+  const silverScore = Math.min(maxPossible, silverCoins * 100 + 450 + 380);
+  const goldScore = Math.min(maxPossible, goldCoins * 100 + 450 + 470);
+  return {
+    parSteps: safePar,
+    maxCoins,
+    silverScore,
+    goldScore: Math.max(silverScore + 100, goldScore),
+  };
+}
