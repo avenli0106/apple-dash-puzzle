@@ -1,16 +1,30 @@
 import { Tile } from './types.ts';
 import type {
+  ClearResult,
   FailureReason,
   FallAnim,
   GameState,
   LevelDef,
+  LevelRecord,
+  Medal,
   Pos,
   PushAnim,
   TileValue,
 } from './types.ts';
 
 export { Tile };
-export type { FailureReason, FallAnim, GameState, LevelDef, Pos, PushAnim, TileValue };
+export type {
+  ClearResult,
+  FailureReason,
+  FallAnim,
+  GameState,
+  LevelDef,
+  LevelRecord,
+  Medal,
+  Pos,
+  PushAnim,
+  TileValue,
+};
 
 function cloneGrid(grid: TileValue[][]): TileValue[][] {
   return grid.map((row) => [...row]);
@@ -405,5 +419,76 @@ export function applyMove(
       lastAte,
       lastFlagHint,
     },
+  };
+}
+
+const MEDAL_RANK: Record<Medal, number> = {
+  none: 0,
+  bronze: 1,
+  silver: 2,
+  gold: 3,
+};
+
+export function calculateClearResult(
+  state: GameState,
+  level: LevelDef
+): ClearResult {
+  const coinScore = state.coinsCollected * 100;
+  const appleBonus = 450;
+  const overPar = Math.max(0, state.steps - level.parSteps);
+  const stepBonus = Math.max(0, Math.round(500 - overPar * 15));
+  const totalScore = coinScore + appleBonus + stepBonus;
+
+  let medal: Medal = 'bronze';
+  if (totalScore >= level.goldScore) {
+    medal = 'gold';
+  } else if (totalScore >= level.silverScore) {
+    medal = 'silver';
+  }
+
+  return {
+    coinScore,
+    appleBonus,
+    stepBonus,
+    totalScore,
+    medal,
+    steps: state.steps,
+    coinsCollected: state.coinsCollected,
+    totalCoins: state.totalCoins,
+  };
+}
+
+export function mergeLevelRecord(
+  existing: LevelRecord | undefined,
+  result: ClearResult
+): {
+  record: LevelRecord;
+  isNewRecord: boolean;
+  previousBestScore: number;
+} {
+  const previousBestScore = existing?.bestScore ?? 0;
+  const isNewRecord = !existing || result.totalScore > existing.bestScore;
+
+  const bestMedal =
+    existing && MEDAL_RANK[existing.bestMedal] > MEDAL_RANK[result.medal]
+      ? existing.bestMedal
+      : result.medal;
+
+  const record: LevelRecord = {
+    cleared: true,
+    bestScore: isNewRecord ? result.totalScore : previousBestScore,
+    bestSteps: existing
+      ? Math.min(existing.bestSteps, result.steps)
+      : result.steps,
+    bestCoins: existing
+      ? Math.max(existing.bestCoins, result.coinsCollected)
+      : result.coinsCollected,
+    bestMedal,
+  };
+
+  return {
+    record,
+    isNewRecord,
+    previousBestScore,
   };
 }

@@ -1,6 +1,46 @@
 import type { LevelDef } from '../engine/types.ts';
 
-export const STAGE1_LEVELS: LevelDef[] = [
+export interface ChapterMeta {
+  chapter: number;
+  name: string;
+  desc: string;
+  levelRange: [number, number];
+}
+
+export const CHAPTERS: ChapterMeta[] = [
+  {
+    chapter: 1,
+    name: '第 1 章 · 蘑菇草地',
+    desc: '熟悉苹果收集、落砖封路、头顶防砸与单砖推动',
+    levelRange: [1, 5],
+  },
+  {
+    chapter: 2,
+    name: '第 2 章 · 砖块迷廊',
+    desc: '多层砖柱与拾取顺序规划（阶段 4 开放）',
+    levelRange: [6, 10],
+  },
+  {
+    chapter: 3,
+    name: '第 3 章 · 地下洞窟',
+    desc: '连环重力机关与高风险金币库（阶段 4 开放）',
+    levelRange: [11, 15],
+  },
+  {
+    chapter: 4,
+    name: '第 4 章 · 云端高塔',
+    desc: '大尺寸竖井与最优步数博弈（阶段 4 开放）',
+    levelRange: [16, 20],
+  },
+  {
+    chapter: 5,
+    name: '第 5 章 · 终极城堡',
+    desc: '24×24 终局迷宫综合大师挑战（阶段 4 开放）',
+    levelRange: [21, 25],
+  },
+];
+
+export const LEVELS: LevelDef[] = [
   {
     id: 1,
     chapter: 1,
@@ -9,7 +49,10 @@ export const STAGE1_LEVELS: LevelDef[] = [
     subtitle: '吃满 3 颗苹果再抵达红旗；走过砖柱下方后，砖块会垂直落下封住退路。',
     rows: 10,
     cols: 10,
-    parSteps: 26,
+    parSteps: 25,
+    maxCoins: 20,
+    silverScore: 2200,
+    goldScore: 2750,
     map: [
       '...#......',
       '...#...#..',
@@ -31,7 +74,10 @@ export const STAGE1_LEVELS: LevelDef[] = [
     subtitle: '头顶有静止砖块时可以安全横穿，但绝不能向下走！未集齐苹果前可先借道穿过旗帜。',
     rows: 10,
     cols: 10,
-    parSteps: 40,
+    parSteps: 36,
+    maxCoins: 27,
+    silverScore: 2650,
+    goldScore: 3250,
     map: [
       '..#.#.....',
       '..#.#.....',
@@ -53,7 +99,10 @@ export const STAGE1_LEVELS: LevelDef[] = [
     subtitle: '顶部无砖压住的孤立单砖可以横向推到空地上（推到悬空处会立刻下落）。',
     rows: 10,
     cols: 10,
-    parSteps: 36,
+    parSteps: 34,
+    maxCoins: 8,
+    silverScore: 1450,
+    goldScore: 1700,
     map: [
       '..........',
       '..........',
@@ -65,6 +114,59 @@ export const STAGE1_LEVELS: LevelDef[] = [
       '.#C#.C#.C.',
       '.#A#.A#.F.',
       '##########',
+    ],
+  },
+  {
+    id: 4,
+    chapter: 1,
+    chapterName: '蘑菇草地',
+    name: '1-4 折返顺序',
+    subtitle: '先从上方拿走险处苹果，再绕道下方收集其余苹果，最后抵达旗帜。',
+    rows: 11,
+    cols: 11,
+    parSteps: 26,
+    maxCoins: 22,
+    silverScore: 2250,
+    goldScore: 2750,
+    map: [
+      '......#....',
+      '.PCC..#....',
+      '.##C.#AC...',
+      '.##C.#CC...',
+      '.##CCCC#...',
+      '.####C##...',
+      '.###ACCAC..',
+      '.####C##C..',
+      '.####C##C..',
+      '.####CCFC..',
+      '###########',
+    ],
+  },
+  {
+    id: 5,
+    chapter: 1,
+    chapterName: '蘑菇草地',
+    name: '1-5 借道旗杆',
+    subtitle: '第 1 章收官关！先借道未激活红旗去吃三颗苹果，再从上方竖井降落通关。',
+    rows: 12,
+    cols: 12,
+    parSteps: 40,
+    maxCoins: 31,
+    silverScore: 2800,
+    goldScore: 3500,
+    map: [
+      '..#...#.....',
+      '..#...#.....',
+      '.PCC#.#.....',
+      '.##C#.ACCC..',
+      '.##C#.#.##C.',
+      '.##C#.#.##C.',
+      '.##CCFCC##C.',
+      '.###CCCC##A.',
+      '.###ACCC##C.',
+      '.###CCCCCC..',
+      '.###CC#####.',
+      '############',
     ],
   },
 ];

@@ -21,6 +21,8 @@ export type FailureReason =
 
 export type ThemeMode = 'light' | 'dark';
 
+export type Medal = 'none' | 'bronze' | 'silver' | 'gold';
+
 export interface FallAnim {
   col: number;
   fromRow: number;
@@ -67,4 +69,33 @@ export interface LevelDef {
   cols: number;
   map: string[];
   parSteps: number;
+  maxCoins: number;
+  silverScore: number;
+  goldScore: number;
+}
+
+export interface ClearResult {
+  coinScore: number;
+  appleBonus: number;
+  stepBonus: number;
+  totalScore: number;
+  medal: Medal;
+  steps: number;
+  coinsCollected: number;
+  totalCoins: number;
+}
+
+export interface LevelRecord {
+  cleared: boolean;
+  bestScore: number;
+  bestSteps: number;
+  bestCoins: number;
+  bestMedal: Medal;
+}
+
+export interface SaveData {
+  unlockedUpTo: number;
+  records: Record<number, LevelRecord>;
+  theme: ThemeMode;
+  muted: boolean;
 }
