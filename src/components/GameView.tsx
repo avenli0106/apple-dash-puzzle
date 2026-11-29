@@ -332,6 +332,7 @@ export function GameView({
             prevPlayer={prevPlayer}
             theme={theme}
             moveSeq={moveSeq}
+            onMove={handleMove}
           />
 
           {modalVisible && game.status === 'failed' && failInfo && (
@@ -438,7 +439,7 @@ export function GameView({
 
         <div className="board-controls">
           <span className="level-sub">
-            操作：WASD / 方向键移动 · Z 撤回 · R 重开
+            操作：键盘方向键/WASD · 触屏滑动或点击棋盘 · Z 撤回 · R 重开
           </span>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
@@ -474,7 +475,7 @@ export function GameView({
           </div>
         </div>
 
-        <div className="info-box">
+        <div className="info-box dpad-box">
           <h3>虚拟方向键</h3>
           <div className="dpad">
             <div />

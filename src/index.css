@@ -114,6 +114,9 @@ body {
   justify-content: center;
   gap: 6px;
   transition: all 0.15s ease;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .btn-sm {
@@ -481,6 +484,7 @@ body {
 
 .board-wrapper {
   position: relative;
+  width: 100%;
   display: flex;
   justify-content: center;
 }
@@ -490,6 +494,7 @@ body {
   border-radius: 12px;
   background: var(--board-shell);
   border: 1px solid var(--board-border);
+  max-width: 100%;
   display: inline-flex;
   justify-content: center;
 }
@@ -499,6 +504,10 @@ body {
   border-radius: 6px;
   max-width: 100%;
   height: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .toast-banner {
@@ -593,6 +602,43 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (max-width: 780px) {
+  .app-shell {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .top-bar {
+    padding: 10px 12px;
+  }
+
+  .game-card {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .board-frame {
+    padding: 5px;
+  }
+
+  .dpad-box {
+    order: -1;
+  }
+
+  .dpad {
+    grid-template-columns: repeat(3, 64px);
+    grid-template-rows: repeat(2, 52px);
+    gap: 8px;
+  }
+
+  .dpad-btn {
+    font-size: 20px;
+  }
 }
 
 .dpad-btn:hover {

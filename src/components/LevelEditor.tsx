@@ -128,7 +128,9 @@ export function LevelEditor({
     canvas.width = logicalW * dpr;
     canvas.height = logicalH * dpr;
     canvas.style.width = `${logicalW}px`;
-    canvas.style.height = `${logicalH}px`;
+    canvas.style.maxWidth = '100%';
+    canvas.style.aspectRatio = `${draft.cols} / ${draft.rows}`;
+    canvas.style.height = 'auto';
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -210,26 +212,30 @@ export function LevelEditor({
     [draft, onChangeDraft]
   );
 
-  const cellFromEvent = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const cellFromEvent = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const scaleX = logicalW / rect.width;
-    const scaleY = logicalH / rect.height;
-    const c = Math.floor(((e.clientX - rect.left) * scaleX) / tileSize);
-    const r = Math.floor(((e.clientY - rect.top) * scaleY) / tileSize);
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const c = Math.floor(((e.clientX - rect.left) / rect.width) * draft.cols);
+    const r = Math.floor(((e.clientY - rect.top) / rect.height) * draft.rows);
     return { r, c };
   };
 
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unsupported
+    }
     const mode: BrushChar = e.button === 2 ? '.' : brush;
     paintingModeRef.current = mode;
     const cell = cellFromEvent(e);
     if (cell) paintCell(cell.r, cell.c, mode);
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!paintingModeRef.current) return;
     const cell = cellFromEvent(e);
     if (cell) paintCell(cell.r, cell.c, paintingModeRef.current);
@@ -239,8 +245,12 @@ export function LevelEditor({
     const stopPaint = () => {
       paintingModeRef.current = null;
     };
-    window.addEventListener('mouseup', stopPaint);
-    return () => window.removeEventListener('mouseup', stopPaint);
+    window.addEventListener('pointerup', stopPaint);
+    window.addEventListener('pointercancel', stopPaint);
+    return () => {
+      window.removeEventListener('pointerup', stopPaint);
+      window.removeEventListener('pointercancel', stopPaint);
+    };
   }, []);
 
   const resizeBoard = (nextRows: number, nextCols: number) => {
@@ -484,8 +494,8 @@ export function LevelEditor({
             <canvas
               ref={canvasRef}
               className="board-canvas editor-canvas"
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
               onContextMenu={(e) => e.preventDefault()}
             />
           </div>

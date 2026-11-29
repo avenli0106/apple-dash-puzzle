@@ -15,6 +15,7 @@ interface GameBoardProps {
   prevPlayer: Pos;
   theme: ThemeMode;
   moveSeq: number;
+  onMove?: (dr: number, dc: number) => void;
 }
 
 interface DustPuff {
@@ -35,8 +36,26 @@ interface FloatingText {
   maxLife: number;
 }
 
-export function GameBoard({ game, prevPlayer, theme, moveSeq }: GameBoardProps) {
+export function GameBoard({
+  game,
+  prevPlayer,
+  theme,
+  moveSeq,
+  onMove,
+}: GameBoardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onMoveRef = useRef(onMove);
+  onMoveRef.current = onMove;
+  const playerRef = useRef(game.player);
+  playerRef.current = game.player;
+  const swipeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    didSwipe: boolean;
+  } | null>(null);
   const animStateRef = useRef({
     moveStart: 0,
     fromPlayer: game.player,
@@ -104,7 +123,9 @@ export function GameBoard({ game, prevPlayer, theme, moveSeq }: GameBoardProps) 
     canvas.width = logicalW * dpr;
     canvas.height = logicalH * dpr;
     canvas.style.width = `${logicalW}px`;
-    canvas.style.height = `${logicalH}px`;
+    canvas.style.maxWidth = '100%';
+    canvas.style.aspectRatio = `${game.cols} / ${game.rows}`;
+    canvas.style.height = 'auto';
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -269,9 +290,96 @@ export function GameBoard({ game, prevPlayer, theme, moveSeq }: GameBoardProps) 
     return () => cancelAnimationFrame(rafId);
   }, [game, theme, logicalW, logicalH, tileSize, moveSeq]);
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!onMoveRef.current) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unsupported
+    }
+    swipeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      didSwipe: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const s = swipeRef.current;
+    const move = onMoveRef.current;
+    if (!s || s.pointerId !== e.pointerId || !move) return;
+    const dx = e.clientX - s.lastX;
+    const dy = e.clientY - s.lastY;
+    const threshold = s.didSwipe ? 28 : 22;
+    if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
+
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      move(0, dx > 0 ? 1 : -1);
+    } else {
+      move(dy > 0 ? 1 : -1, 0);
+    }
+    s.lastX = e.clientX;
+    s.lastY = e.clientY;
+    s.didSwipe = true;
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const s = swipeRef.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    swipeRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+
+    const move = onMoveRef.current;
+    if (!move || s.didSwipe) return;
+
+    const totalDx = e.clientX - s.startX;
+    const totalDy = e.clientY - s.startY;
+    if (Math.hypot(totalDx, totalDy) >= 14) return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const c = Math.floor(((e.clientX - rect.left) / rect.width) * game.cols);
+    const r = Math.floor(((e.clientY - rect.top) / rect.height) * game.rows);
+    const p = playerRef.current;
+    const dr = r - p.r;
+    const dc = c - p.c;
+    if (dr === 0 && dc === 0) return;
+
+    if (Math.abs(dc) >= Math.abs(dr)) {
+      move(0, dc > 0 ? 1 : -1);
+    } else {
+      move(dr > 0 ? 1 : -1, 0);
+    }
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (swipeRef.current?.pointerId === e.pointerId) {
+      swipeRef.current = null;
+    }
+  };
+
   return (
     <div className="board-frame">
-      <canvas ref={canvasRef} className="board-canvas" />
+      <canvas
+        ref={canvasRef}
+        className="board-canvas"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+      />
     </div>
   );
 }
