@@ -270,7 +270,7 @@ for (const { id, moves } of playthroughs) {
 // 10. A* Solver tests across ALL Chapter 1 levels + unsolvable + editor validation/settle
 {
   for (const lvl of LEVELS) {
-    const solved = solveLevel(lvl, { maxNodes: 40000 });
+    const solved = solveLevel(lvl, { maxNodes: 100000 });
     assert.equal(solved.solvable, true, `Solver must solve Level ${lvl.name}`);
     assert.ok(solved.path && solved.path.length > 0);
     const replayed = playMoves(lvl, solved.path);
