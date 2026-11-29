@@ -305,6 +305,29 @@ for (const { id, moves } of playthroughs) {
   assert.equal(valAfter.floatingBricks.length, 0);
   assert.equal(valAfter.valid, true);
   assert.equal(settled[1][1], '#', 'Floating brick dropped onto (1,1) above A');
+
+  // Regression test: User's 12x12 zig-zag deep brick-sinking custom level
+  const userZigZag = makeTestLevel([
+    '##########.F',
+    '#########A.#',
+    'PCCCCCCCCCC#',
+    'A########C##',
+    'CCCCCCCCCCC#',
+    'C########C##',
+    'CCCCCCCCCCC#',
+    'C########C##',
+    'CCCCCCCCCCC#',
+    'C########C##',
+    'CCCCCCCCCCC#',
+    'C########CA#',
+  ]);
+  const deepSolved = solveLevel(userZigZag, { maxNodes: 35000 });
+  assert.equal(deepSolved.solvable, true, 'Two-pass solver must solve 12x12 zig-zag level');
+  const replayedDeep = playMoves(userZigZag, deepSolved.path);
+  assert.equal(replayedDeep.status, 'won');
+  console.log(
+    `✓ Deep Pass 2 solver verified user 12x12 zig-zag level: ${deepSolved.steps} steps (${deepSolved.nodesExplored} nodes)`
+  );
   console.log('✓ Editor validator, settleFloatingBricks, and unsolvable check passed');
 }
 

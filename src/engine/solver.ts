@@ -49,11 +49,8 @@ export function validateLevelGrid(
       else if (ch === 'A') appleCount++;
       else if (ch === 'C') coinCount++;
       else if (ch === '#') {
-        if (r + 1 < map.length) {
-          const below = map[r + 1][c];
-          if (below === '.') {
-            floatingBricks.push({ r, c });
-          }
+        if (r + 1 < map.length && map[r + 1][c] === '.') {
+          floatingBricks.push({ r, c });
         }
       }
     }
@@ -161,20 +158,25 @@ class MinHeap {
   }
 }
 
-function buildStateKey(state: GameState): string {
+function buildStateKey(state: GameState, includeRelevantCoins: boolean): string {
   const { rows, cols, grid, player } = state;
   const apples: number[] = [];
   const bricks: number[] = [];
   const relevantCoins: number[] = [];
 
-  // Track coins that have a brick above them in the same column OR share a row with any brick
-  const rowHasBrick = new Array<boolean>(rows).fill(false);
-  const colBrickAbove = new Array<boolean>(cols).fill(false);
+  const rowHasBrick = includeRelevantCoins
+    ? new Array<boolean>(rows).fill(false)
+    : null;
+  const colBrickAbove = includeRelevantCoins
+    ? new Array<boolean>(cols).fill(false)
+    : null;
 
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (grid[r][c] === Tile.BRICK) {
-        rowHasBrick[r] = true;
+  if (rowHasBrick) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (grid[r][c] === Tile.BRICK) {
+          rowHasBrick[r] = true;
+        }
       }
     }
   }
@@ -185,16 +187,22 @@ function buildStateKey(state: GameState): string {
       const idx = r * cols + c;
       if (v === Tile.BRICK) {
         bricks.push(idx);
-        colBrickAbove[c] = true;
+        if (colBrickAbove) colBrickAbove[c] = true;
       } else if (v === Tile.APPLE) {
         apples.push(idx);
-      } else if (v === Tile.COIN && (colBrickAbove[c] || rowHasBrick[r])) {
+      } else if (
+        includeRelevantCoins &&
+        v === Tile.COIN &&
+        (colBrickAbove![c] || rowHasBrick![r])
+      ) {
         relevantCoins.push(idx);
       }
     }
   }
 
-  return `${player.r},${player.c}|A:${apples.join(',')}|B:${bricks.join(',')}|C:${relevantCoins.join(',')}`;
+  return includeRelevantCoins
+    ? `${player.r},${player.c}|A:${apples.join(',')}|B:${bricks.join(',')}|C:${relevantCoins.join(',')}`
+    : `${player.r},${player.c}|A:${apples.join(',')}|B:${bricks.join(',')}`;
 }
 
 function heuristic(state: GameState): number {
@@ -224,6 +232,16 @@ function heuristic(state: GameState): number {
   return minPlayerToApple + maxAppleToFlag;
 }
 
+function brickRowSum(state: GameState): number {
+  let sum = 0;
+  for (let r = 0; r < state.rows; r++) {
+    for (let c = 0; c < state.cols; c++) {
+      if (state.grid[r][c] === Tile.BRICK) sum += r;
+    }
+  }
+  return sum;
+}
+
 const DIRS: Array<{ ch: string; dr: number; dc: number }> = [
   { ch: 'U', dr: -1, dc: 0 },
   { ch: 'D', dr: 1, dc: 0 },
@@ -231,37 +249,15 @@ const DIRS: Array<{ ch: string; dr: number; dc: number }> = [
   { ch: 'R', dr: 0, dc: 1 },
 ];
 
-export function solveLevel(
-  level: LevelDef,
-  options?: { maxNodes?: number; weight?: number }
+function runPass1AStar(
+  initial: GameState,
+  maxNodes: number,
+  weight: number
 ): SolveResult {
-  const maxNodes = options?.maxNodes ?? 45000;
-  const weight =
-    options?.weight ?? (level.rows * level.cols > 196 ? 1.5 : 1.15);
-
-  let initial: GameState;
-  try {
-    initial = parseLevel(level);
-  } catch {
-    return { solvable: false, nodesExplored: 0, timedOut: false };
-  }
-
-  if (initial.totalApples === 0 && initial.player.r === initial.flag.r && initial.player.c === initial.flag.c) {
-    return {
-      solvable: true,
-      steps: 0,
-      path: '',
-      coinsCollected: 0,
-      nodesExplored: 1,
-      timedOut: false,
-    };
-  }
-
   const heap = new MinHeap();
   const bestG = new Map<string, number>();
 
-  const initKey = buildStateKey(initial);
-  bestG.set(initKey, 0);
+  bestG.set(buildStateKey(initial, true), 0);
   heap.push({
     f: weight * heuristic(initial),
     g: 0,
@@ -279,7 +275,7 @@ export function solveLevel(
       return { solvable: false, nodesExplored, timedOut: true };
     }
 
-    const curKey = buildStateKey(cur.state);
+    const curKey = buildStateKey(cur.state, true);
     const recordedG = bestG.get(curKey);
     if (recordedG !== undefined && cur.g > recordedG) {
       continue;
@@ -302,11 +298,9 @@ export function solveLevel(
         };
       }
 
-      if (next.status === 'failed') {
-        continue;
-      }
+      if (next.status === 'failed') continue;
 
-      const nextKey = buildStateKey(next);
+      const nextKey = buildStateKey(next, true);
       const prevBest = bestG.get(nextKey);
       if (prevBest === undefined || next.steps < prevBest) {
         bestG.set(nextKey, next.steps);
@@ -321,6 +315,133 @@ export function solveLevel(
   }
 
   return { solvable: false, nodesExplored, timedOut: false };
+}
+
+/**
+ * Pass 2: Progress-guided deep best-first search for long multi-layer brick/zig-zag puzzles.
+ * Rewards collecting apples, dropping bricks deeper, and picking up coins while staying fast.
+ */
+function runPass2Deep(initial: GameState, maxNodes: number): SolveResult {
+  const initBrickSum = brickRowSum(initial);
+
+  const scoreState = (st: GameState): number => {
+    const remApples = st.totalApples - st.applesCollected;
+    const dropped = brickRowSum(st) - initBrickSum;
+    let dist = 0;
+    if (remApples === 0) {
+      dist = Math.abs(st.player.r - st.flag.r) + Math.abs(st.player.c - st.flag.c);
+    } else {
+      let best = 9999;
+      for (let r = 0; r < st.rows; r++) {
+        for (let c = 0; c < st.cols; c++) {
+          if (st.grid[r][c] === Tile.APPLE) {
+            const d = Math.abs(st.player.r - r) + Math.abs(st.player.c - c);
+            if (d < best) best = d;
+          }
+        }
+      }
+      dist = best;
+    }
+    return (
+      st.steps * 0.6 +
+      dist * 1.5 +
+      remApples * 40 -
+      dropped * 1.4 -
+      st.coinsCollected * 0.5
+    );
+  };
+
+  const heap = new MinHeap();
+  const seen = new Set<string>([buildStateKey(initial, false)]);
+  heap.push({ f: scoreState(initial), g: 0, state: initial, path: '' });
+
+  let nodesExplored = 0;
+
+  while (heap.size > 0) {
+    const cur = heap.pop()!;
+    nodesExplored++;
+    if (nodesExplored > maxNodes) {
+      return { solvable: false, nodesExplored, timedOut: true };
+    }
+
+    for (const dir of DIRS) {
+      const res = applyMove(cur.state, dir.dr, dir.dc);
+      if (!res.moved) continue;
+      const next = res.state;
+      const nextPath = cur.path + dir.ch;
+
+      if (next.status === 'won') {
+        return {
+          solvable: true,
+          steps: next.steps,
+          path: nextPath,
+          coinsCollected: next.coinsCollected,
+          nodesExplored,
+          timedOut: false,
+        };
+      }
+
+      if (next.status === 'failed') continue;
+
+      const nextKey = buildStateKey(next, false);
+      if (seen.has(nextKey)) continue;
+      seen.add(nextKey);
+
+      heap.push({
+        f: scoreState(next),
+        g: next.steps,
+        state: next,
+        path: nextPath,
+      });
+    }
+  }
+
+  return { solvable: false, nodesExplored, timedOut: false };
+}
+
+export function solveLevel(
+  level: LevelDef,
+  options?: { maxNodes?: number; weight?: number }
+): SolveResult {
+  const totalBudget = options?.maxNodes ?? 45000;
+  const weight =
+    options?.weight ?? (level.rows * level.cols > 196 ? 1.5 : 1.15);
+
+  let initial: GameState;
+  try {
+    initial = parseLevel(level);
+  } catch {
+    return { solvable: false, nodesExplored: 0, timedOut: false };
+  }
+
+  if (
+    initial.totalApples === 0 &&
+    initial.player.r === initial.flag.r &&
+    initial.player.c === initial.flag.c
+  ) {
+    return {
+      solvable: true,
+      steps: 0,
+      path: '',
+      coinsCollected: 0,
+      nodesExplored: 1,
+      timedOut: false,
+    };
+  }
+
+  const pass1Budget = Math.min(totalBudget, 18000);
+  const p1 = runPass1AStar(initial, pass1Budget, weight);
+  if (p1.solvable || !p1.timedOut) {
+    return p1;
+  }
+
+  // Pass 1 timed out on a complex/deep puzzle -> run Pass 2 deep progress-guided search
+  const pass2Budget = Math.max(20000, totalBudget - pass1Budget);
+  const p2 = runPass2Deep(initial, pass2Budget);
+  return {
+    ...p2,
+    nodesExplored: p1.nodesExplored + p2.nodesExplored,
+  };
 }
 
 export function calibrateLevelScores(

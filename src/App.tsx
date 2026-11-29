@@ -58,6 +58,19 @@ export function App() {
   const handleLevelClear = useCallback(
     (levelId: number, result: ClearResult) => {
       if (view.kind === 'play' && view.level.isCustom) {
+        if (view.fromEditor) {
+          setDraft((prev) => ({
+            ...prev,
+            parSteps:
+              prev.verifiedByPlaytestSteps !== undefined
+                ? Math.min(prev.verifiedByPlaytestSteps, result.steps)
+                : result.steps,
+            verifiedByPlaytestSteps:
+              prev.verifiedByPlaytestSteps !== undefined
+                ? Math.min(prev.verifiedByPlaytestSteps, result.steps)
+                : result.steps,
+          }));
+        }
         if (!view.level.customId) {
           // Unsaved editor playtest — report score without saving to campaign
           return {

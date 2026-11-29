@@ -24,6 +24,7 @@ export interface EditorDraft {
   cols: number;
   map: string[];
   parSteps: number;
+  verifiedByPlaytestSteps?: number;
 }
 
 export function createDefaultDraft(): EditorDraft {
@@ -75,6 +76,8 @@ export function LevelEditor({
   onSaveCustom,
 }: LevelEditorProps) {
   const [brush, setBrush] = useState<BrushChar>('#');
+  const [rowsInput, setRowsInput] = useState(String(draft.rows));
+  const [colsInput, setColsInput] = useState(String(draft.cols));
   const [solveResult, setSolveResult] = useState<SolveResult | null>(null);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [jsonModalOpen, setJsonModalOpen] = useState(false);
@@ -82,7 +85,16 @@ export function LevelEditor({
   const [jsonError, setJsonError] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const paintingModeRef = useRef<BrushChar | null>(null);
+
+  useEffect(() => {
+    setRowsInput(String(draft.rows));
+  }, [draft.rows]);
+
+  useEffect(() => {
+    setColsInput(String(draft.cols));
+  }, [draft.cols]);
 
   const validation = useMemo(
     () => validateLevelGrid(draft.rows, draft.cols, draft.map),
@@ -192,6 +204,7 @@ export function LevelEditor({
       onChangeDraft({
         ...draft,
         map: nextGrid.map((row) => row.join('')),
+        verifiedByPlaytestSteps: undefined,
       });
     },
     [draft, onChangeDraft]
@@ -252,7 +265,23 @@ export function LevelEditor({
       rows: clampedR,
       cols: clampedC,
       map: nextMap,
+      verifiedByPlaytestSteps: undefined,
     });
+  };
+
+  const commitSizeInput = (axis: 'rows' | 'cols', raw: string) => {
+    const fallback = axis === 'rows' ? draft.rows : draft.cols;
+    const parsed = parseInt(raw.trim(), 10);
+    const nextVal = Number.isNaN(parsed)
+      ? fallback
+      : Math.max(8, Math.min(24, parsed));
+    if (axis === 'rows') {
+      setRowsInput(String(nextVal));
+      if (nextVal !== draft.rows) resizeBoard(nextVal, draft.cols);
+    } else {
+      setColsInput(String(nextVal));
+      if (nextVal !== draft.cols) resizeBoard(draft.rows, nextVal);
+    }
   };
 
   const handleSettle = () => {
@@ -341,9 +370,35 @@ export function LevelEditor({
     }
   };
 
-  const handleImportJson = () => {
+  const handleDownloadJson = () => {
+    const blob = new Blob([jsonInput], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeName = (draft.name.trim() || 'custom-level').replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
+    a.download = `${safeName}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatusToast('⬇️ 已导出为 .json 文件');
+  };
+
+  const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setJsonInput(reader.result);
+        applyJsonText(reader.result);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const applyJsonText = (rawText: string) => {
     try {
-      const parsed = JSON.parse(jsonInput) as Partial<EditorDraft>;
+      const parsed = JSON.parse(rawText) as Partial<EditorDraft>;
       if (
         !Array.isArray(parsed.map) ||
         parsed.map.length < 8 ||
@@ -354,7 +409,11 @@ export function LevelEditor({
       }
       const r = parsed.map.length;
       const c = parsed.map[0]?.length ?? 0;
-      if (c < 8 || c > 24 || parsed.map.some((line) => typeof line !== 'string' || line.length !== c)) {
+      if (
+        c < 8 ||
+        c > 24 ||
+        parsed.map.some((line) => typeof line !== 'string' || line.length !== c)
+      ) {
         setJsonError('JSON 格式错误：每一行长度必须一致且在 8–24 列之间');
         return;
       }
@@ -366,13 +425,16 @@ export function LevelEditor({
         cols: c,
         map: parsed.map,
         parSteps: typeof parsed.parSteps === 'number' ? parsed.parSteps : 20,
+        verifiedByPlaytestSteps: undefined,
       });
       setJsonModalOpen(false);
-      setStatusToast('📥 导入成功！');
+      setStatusToast('📥 关卡导入成功！');
     } catch {
       setJsonError('JSON 解析失败，请检查语法');
     }
   };
+
+  const handleImportJson = () => applyJsonText(jsonInput);
 
   return (
     <main className="editor-layout">
@@ -461,34 +523,93 @@ export function LevelEditor({
         <div className="info-box">
           <h3>棋盘尺寸（8–24）</h3>
           <div className="size-inputs">
-            <label>
-              行
+            <div className="size-stepper">
+              <span>行</span>
+              <button
+                className="btn btn-sm"
+                type="button"
+                aria-label="减少行数"
+                onClick={() => resizeBoard(draft.rows - 1, draft.cols)}
+                disabled={draft.rows <= 8}
+              >
+                −
+              </button>
               <input
-                type="number"
-                min={8}
-                max={24}
-                value={draft.rows}
-                onChange={(e) =>
-                  resizeBoard(Number(e.target.value) || 10, draft.cols)
-                }
+                type="text"
+                inputMode="numeric"
+                aria-label="行数"
+                value={rowsInput}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/[^\d]/g, '');
+                  setRowsInput(val);
+                  const n = parseInt(val, 10);
+                  if (!Number.isNaN(n) && n >= 8 && n <= 24) {
+                    resizeBoard(n, draft.cols);
+                  }
+                }}
+                onBlur={() => commitSizeInput('rows', rowsInput)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    commitSizeInput('rows', rowsInput);
+                    e.currentTarget.blur();
+                  }
+                }}
               />
-            </label>
-            <span>×</span>
-            <label>
-              列
+              <button
+                className="btn btn-sm"
+                type="button"
+                aria-label="增加行数"
+                onClick={() => resizeBoard(draft.rows + 1, draft.cols)}
+                disabled={draft.rows >= 24}
+              >
+                +
+              </button>
+            </div>
+            <div className="size-stepper">
+              <span>列</span>
+              <button
+                className="btn btn-sm"
+                type="button"
+                aria-label="减少列数"
+                onClick={() => resizeBoard(draft.rows, draft.cols - 1)}
+                disabled={draft.cols <= 8}
+              >
+                −
+              </button>
               <input
-                type="number"
-                min={8}
-                max={24}
-                value={draft.cols}
-                onChange={(e) =>
-                  resizeBoard(draft.rows, Number(e.target.value) || 10)
-                }
+                type="text"
+                inputMode="numeric"
+                aria-label="列数"
+                value={colsInput}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/[^\d]/g, '');
+                  setColsInput(val);
+                  const n = parseInt(val, 10);
+                  if (!Number.isNaN(n) && n >= 8 && n <= 24) {
+                    resizeBoard(draft.rows, n);
+                  }
+                }}
+                onBlur={() => commitSizeInput('cols', colsInput)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    commitSizeInput('cols', colsInput);
+                    e.currentTarget.blur();
+                  }
+                }}
               />
-            </label>
+              <button
+                className="btn btn-sm"
+                type="button"
+                aria-label="增加列数"
+                onClick={() => resizeBoard(draft.rows, draft.cols + 1)}
+                disabled={draft.cols >= 24}
+              >
+                +
+              </button>
+            </div>
           </div>
           <div className="preset-row">
-            {[10, 14, 18, 24].map((n) => (
+            {[10, 12, 16, 20, 24].map((n) => (
               <button
                 key={n}
                 className="btn btn-sm"
@@ -543,7 +664,13 @@ export function LevelEditor({
 
             {solveResult && (
               <div
-                className={`solver-box ${solveResult.solvable ? 'ok' : 'err'}`}
+                className={`solver-box ${
+                  solveResult.solvable
+                    ? 'ok'
+                    : solveResult.timedOut
+                      ? 'warn'
+                      : 'err'
+                }`}
               >
                 {solveResult.solvable ? (
                   <>
@@ -553,19 +680,30 @@ export function LevelEditor({
                       {solveResult.nodesExplored} 个状态）
                     </span>
                   </>
-                ) : (
+                ) : solveResult.timedOut ? (
                   <>
-                    <strong>
-                      {solveResult.timedOut
-                        ? '⚠️ 搜索超限，暂未找到解'
-                        : '❌ 关卡无解！'}
-                    </strong>
+                    <strong>⚠️ 关卡较复杂，自动求解超时</strong>
                     <span>
-                      请检查通道、落砖封路或目标位置（已搜索{' '}
+                      这不代表无解！你可直接点击下方「▶ 立即试玩」手动通关验证（已搜索{' '}
                       {solveResult.nodesExplored} 个状态）
                     </span>
                   </>
+                ) : (
+                  <>
+                    <strong>❌ 确认为无解关卡</strong>
+                    <span>
+                      已穷举所有可达状态（共 {solveResult.nodesExplored}{' '}
+                      个），请检查通道或落砖阻挡
+                    </span>
+                  </>
                 )}
+              </div>
+            )}
+
+            {draft.verifiedByPlaytestSteps !== undefined && (
+              <div className="solver-box ok">
+                <strong>✅ 已通过手动试玩通关验证</strong>
+                <span>你的实测步数：{draft.verifiedByPlaytestSteps} 步</span>
               </div>
             )}
 
@@ -598,19 +736,42 @@ export function LevelEditor({
             <h2 className="modal-title" style={{ textAlign: 'center' }}>
               关卡 JSON 导入 / 导出
             </h2>
+            <p className="modal-desc" style={{ textAlign: 'left' }}>
+              <strong>导出</strong>：把当前画好的关卡变成文本代码或{' '}
+              <code>.json</code> 文件保存备份、发给朋友玩；
+              <br />
+              <strong>导入</strong>：把别人分享的代码粘贴进下方输入框（或选择本地{' '}
+              <code>.json</code> 文件），即可一秒还原地图继续改或直接开玩。
+            </p>
             <textarea
               className="json-textarea"
-              rows={10}
+              rows={9}
               value={jsonInput}
               onChange={(e) => setJsonInput(e.target.value)}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={handleFileImport}
             />
             {jsonError && <div className="json-error">{jsonError}</div>}
             <div className="modal-actions">
               <button className="btn" onClick={handleCopyJson}>
-                📋 复制 JSON
+                📋 复制代码
+              </button>
+              <button className="btn" onClick={handleDownloadJson}>
+                ⬇️ 下载 .json 文件
+              </button>
+              <button
+                className="btn"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                📂 读取本地文件
               </button>
               <button className="btn btn-primary" onClick={handleImportJson}>
-                📥 导入到画板
+                📥 粘贴导入到画板
               </button>
               <button className="btn" onClick={() => setJsonModalOpen(false)}>
                 关闭

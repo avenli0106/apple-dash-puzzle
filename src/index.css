@@ -818,22 +818,27 @@ body {
 
 .size-inputs {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   margin-bottom: 8px;
 }
 
-.size-inputs label {
+.size-stepper {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 700;
 }
 
-.size-inputs input {
-  width: 64px;
+.size-stepper span {
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 18px;
+}
+
+.size-stepper input {
+  width: 58px;
   padding: 5px 8px;
+  text-align: center;
   border-radius: 8px;
   border: 1px solid var(--card-border);
   background: var(--hud-bg);
@@ -897,6 +902,15 @@ body {
 
 .solver-box.err strong {
   color: var(--primary);
+}
+
+.solver-box.warn {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(217, 119, 6, 0.42);
+}
+
+.solver-box.warn strong {
+  color: var(--accent-gold);
 }
 
 .custom-card-actions {
