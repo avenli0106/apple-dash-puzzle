@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   applyMove,
   calculateClearResult,
+  estimateCurrentScore,
   hasFloatingBricks,
   mergeLevelRecord,
   parseLevel,
@@ -244,6 +245,21 @@ for (const { id, moves } of playthroughs) {
   assert.equal(third.isNewRecord, true);
   assert.equal(third.record.bestScore, 2950);
   console.log('✓ High-score preservation & overwrite logic verified');
+}
+
+// 9. Regression test: Level 4 must NOT settle before reaching Flag, and estimateCurrentScore === totalScore at win
+{
+  const lvl4 = LEVELS.find((l) => l.id === 4);
+  const beforeFlag = playMoves(lvl4, 'RRDDDRRRUURDRDDDLLLLRDDDR');
+  assert.equal(beforeFlag.applesCollected, 3, 'All 3 apples collected before flag');
+  assert.equal(beforeFlag.status, 'playing', 'Must remain playing until stepping onto Flag');
+  const winRes = applyMove(beforeFlag, 0, 1);
+  assert.equal(winRes.state.status, 'won');
+  assert.equal(
+    estimateCurrentScore(winRes.state, lvl4),
+    calculateClearResult(winRes.state, lvl4).totalScore
+  );
+  console.log('✓ Level 4 does not settle early and HUD estimated score matches final score');
 }
 
 console.log('ALL STAGE 2 TESTS PASSED!');

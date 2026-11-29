@@ -3,6 +3,7 @@ import { sfx } from '../audio/sfx.ts';
 import {
   applyMove,
   calculateClearResult,
+  estimateCurrentScore,
   parseLevel,
 } from '../engine/rules.ts';
 import type {
@@ -120,6 +121,7 @@ export function GameView({
   const [prevPlayer, setPrevPlayer] = useState<Pos>(() => game.player);
   const [moveSeq, setMoveSeq] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [modalVisible, setModalVisible] = useState(false);
   const [winInfo, setWinInfo] = useState<{
     result: ClearResult;
     isNewRecord: boolean;
@@ -134,8 +136,18 @@ export function GameView({
     setPrevPlayer(fresh.player);
     setMoveSeq((n) => n + 1);
     setToast(null);
+    setModalVisible(false);
     setWinInfo(null);
   }, [level]);
+
+  useEffect(() => {
+    if (game.status === 'playing') {
+      setModalVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setModalVisible(true), 260);
+    return () => window.clearTimeout(timer);
+  }, [game.status]);
 
   useEffect(() => {
     if (!toast) return;
@@ -150,6 +162,7 @@ export function GameView({
     setPrevPlayer(fresh.player);
     setMoveSeq((n) => n + 1);
     setToast(null);
+    setModalVisible(false);
     setWinInfo(null);
     sfx.playUndo();
   }, [level]);
@@ -162,6 +175,7 @@ export function GameView({
       setGame(last);
       setMoveSeq((n) => n + 1);
       setToast(null);
+      setModalVisible(false);
       setWinInfo(null);
       sfx.playUndo();
       return prev.slice(0, -1);
@@ -300,7 +314,12 @@ export function GameView({
             <span>
               金币 {game.coinsCollected}/{game.totalCoins}
             </span>
-            <span className="hud-score">金币分 {game.coinsCollected * 100}</span>
+            <span
+              className="hud-score"
+              title="预估总分 = 金币分 + 苹果分 + 当前步数效率奖"
+            >
+              预估总分 {estimateCurrentScore(game, level)}
+            </span>
           </div>
         </div>
 
@@ -313,7 +332,7 @@ export function GameView({
             moveSeq={moveSeq}
           />
 
-          {game.status === 'failed' && failInfo && (
+          {modalVisible && game.status === 'failed' && failInfo && (
             <div className="modal-backdrop">
               <div className="modal-box">
                 <h2 className="modal-title">{failInfo.title}</h2>
@@ -337,7 +356,7 @@ export function GameView({
             </div>
           )}
 
-          {game.status === 'won' && winInfo && winMedal && (
+          {modalVisible && game.status === 'won' && winInfo && winMedal && (
             <div className="modal-backdrop">
               <div className="modal-box modal-box-wide">
                 <div className={`win-medal-banner ${winMedal.cls}`}>

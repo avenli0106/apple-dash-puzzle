@@ -429,6 +429,17 @@ const MEDAL_RANK: Record<Medal, number> = {
   gold: 3,
 };
 
+export function estimateCurrentScore(
+  state: GameState,
+  level: LevelDef
+): number {
+  const coinScore = state.coinsCollected * 100;
+  const appleScore = state.applesCollected * 150;
+  const overPar = Math.max(0, state.steps - level.parSteps);
+  const stepBonus = Math.max(0, Math.round(500 - overPar * 15));
+  return coinScore + appleScore + stepBonus;
+}
+
 export function calculateClearResult(
   state: GameState,
   level: LevelDef

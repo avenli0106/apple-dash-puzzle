@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { sfx } from './audio/sfx.ts';
 import type { ClearResult, SaveData } from './engine/types.ts';
 import { LEVELS } from './levels/levels.ts';
@@ -8,6 +8,9 @@ import { GameView } from './components/GameView.tsx';
 
 export function App() {
   const [save, setSave] = useState<SaveData>(() => loadSave());
+  const saveRef = useRef<SaveData>(save);
+  saveRef.current = save;
+
   const [activeLevelId, setActiveLevelId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -35,21 +38,19 @@ export function App() {
   }, []);
 
   const handleLevelClear = useCallback((levelId: number, result: ClearResult) => {
-    let outcome = {
-      isNewRecord: false,
-      previousBestScore: 0,
-      newlyUnlocked: false,
+    const res = recordClearInSave(
+      saveRef.current,
+      levelId,
+      result,
+      LEVELS.length
+    );
+    saveRef.current = res.save;
+    setSave(res.save);
+    return {
+      isNewRecord: res.isNewRecord,
+      previousBestScore: res.previousBestScore,
+      newlyUnlocked: res.newlyUnlocked,
     };
-    setSave((prev) => {
-      const res = recordClearInSave(prev, levelId, result, LEVELS.length);
-      outcome = {
-        isNewRecord: res.isNewRecord,
-        previousBestScore: res.previousBestScore,
-        newlyUnlocked: res.newlyUnlocked,
-      };
-      return res.save;
-    });
-    return outcome;
   }, []);
 
   const activeLevel =
@@ -84,6 +85,7 @@ export function App() {
 
       {activeLevel ? (
         <GameView
+          key={activeLevel.id}
           level={activeLevel}
           record={save.records[activeLevel.id]}
           theme={save.theme}
