@@ -3,6 +3,88 @@ import { applyMove, parseLevel } from '../src/engine/rules.ts';
 import { solveLevel, validateLevelGrid } from '../src/engine/solver.ts';
 import { LEVELS } from '../src/levels/levels.ts';
 
+function findUnreachableCoins(rows, cols, map) {
+  const grid = map.map((row) => row.split(''));
+  const reach = Array.from({ length: rows }, () => Array(cols).fill(false));
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (grid[r][c] === 'P') reach[r][c] = true;
+    }
+  }
+  const dirs = [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const queue = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (reach[r][c]) queue.push([r, c]);
+      }
+    }
+    while (queue.length > 0) {
+      const [r, c] = queue.shift();
+      for (const [dr, dc] of dirs) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || reach[nr][nc]) continue;
+        if (grid[nr][nc] !== '#') {
+          reach[nr][nc] = true;
+          queue.push([nr, nc]);
+          changed = true;
+        }
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (grid[r][c] !== '#' || reach[r][c]) continue;
+        let canClear = false;
+        for (let rr = r + 1; rr < rows; rr++) {
+          if (reach[rr][c]) {
+            canClear = true;
+            break;
+          }
+        }
+        if (
+          !canClear &&
+          c - 1 >= 0 &&
+          reach[r][c - 1] &&
+          c + 1 < cols &&
+          (grid[r][c + 1] === '.' || reach[r][c + 1])
+        ) {
+          canClear = true;
+        }
+        if (
+          !canClear &&
+          c + 1 < cols &&
+          reach[r][c + 1] &&
+          c - 1 >= 0 &&
+          (grid[r][c - 1] === '.' || reach[r][c - 1])
+        ) {
+          canClear = true;
+        }
+        if (canClear) {
+          reach[r][c] = true;
+          changed = true;
+        }
+      }
+    }
+  }
+  const sealed = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (grid[r][c] === 'C' && !reach[r][c]) {
+        sealed.push(`(${r},${c})`);
+      }
+    }
+  }
+  return sealed;
+}
+
 console.log('=== Verifying All 25 Levels ===');
 assert.equal(LEVELS.length, 25, `Expected 25 levels, got ${LEVELS.length}`);
 
@@ -20,6 +102,13 @@ for (let i = 0; i < 25; i++) {
     lvl.maxCoins,
     val.coinCount,
     `Level ${lvl.id} (${lvl.name}) maxCoins=${lvl.maxCoins} != actual=${val.coinCount}`
+  );
+
+  const sealedCoins = findUnreachableCoins(lvl.rows, lvl.cols, lvl.map);
+  assert.equal(
+    sealedCoins.length,
+    0,
+    `Level ${lvl.id} (${lvl.name}) has unreachable coins: ${sealedCoins.join(', ')}`
   );
 
   const solved = solveLevel(lvl, { maxNodes: 100000 });
